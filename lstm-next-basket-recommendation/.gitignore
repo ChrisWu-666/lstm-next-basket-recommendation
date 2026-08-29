@@ -1,0 +1,32 @@
+# Python cache
+__pycache__/
+*.pyc
+*.pyo
+
+# Virtual environments
+.venv/
+venv/
+env/
+.env
+
+# Raw Instacart dataset
+data/*.csv
+data/*.zip
+
+# Trained models and generated binary files
+outputs/*.pt
+outputs/*.pth
+outputs/*.pkl
+
+# Large intermediate datasets
+outputs/train_samples.csv
+outputs/test_samples.csv
+outputs/user_sequences.csv
+outputs/train_basket_samples_small.csv
+outputs/test_basket_samples_small.csv
+
+# IDE / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
