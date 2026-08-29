@@ -22,7 +22,7 @@ Instacart `user_id` is used to construct chronological customer histories and re
 - **LSTM**: Product Embedding -> LSTM -> Linear product scores.
 - **LSTM + Repeat Signal**: LSTM scores re-ranked using repeat frequencies from the customer's previous purchase history.
 
-The LSTM uses `BCEWithLogitsLoss` for multi-label learning. Default settings are embedding size 64, hidden size 128, batch size 256, learning rate 0.001, and 3 epochs.
+The LSTM uses weighted BCEWithLogitsLoss for multi-label learning. The final model uses an embedding size of 64, hidden size of 128, batch size of 256, learning rate of 0.001, 3 training epochs, a maximum input length of 20, and a repeat weight of 1.0.
 
 Product indexes are built from the training samples only. Test target products that never appear in the training vocabulary are excluded safely during evaluation, and the script reports the unseen test product count and ratio.
 
@@ -131,6 +131,24 @@ py -m streamlit run src\app.py
 Enter a `user_id` that exists in `outputs/test_basket_samples_small.csv`. The application uses that customer's last available test sample and displays the LSTM + Repeat Signal Top-10 recommendations.
 
 Product names are loaded from `data/products.csv` for display only and are not used as model inputs.
+
+Large generated files, including the trained model and product mappings, are not included in this repository. They can be recreated by running the preprocessing and training steps above.
+
+## Experimental Results
+
+The final evaluation used 19,992 test baskets.
+
+| Model | Basket Recall@10 | Basket HitRate@10 |
+|---|---:|---:|
+| Global Popularity | 0.072402 | 0.452981 |
+| User-wise Popularity | **0.330398** | **0.848890** |
+| LSTM | 0.044059 | 0.274710 |
+| LSTM + Repeat Signal | 0.139417 | 0.606092 |
+
+User-wise Popularity achieved the best overall performance. Adding the
+repeat purchase signal improved the LSTM results for the overall basket
+and repeat-item recommendations, although the results for new-item
+recommendations were lower.
 
 ## Notes
 
