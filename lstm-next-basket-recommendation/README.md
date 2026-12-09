@@ -134,6 +134,61 @@ Product names are loaded from `data/products.csv` for display only and are not u
 
 Large generated files, including the trained model and product mappings, are not included in this repository. They can be recreated by running the preprocessing and training steps above.
 
+## V2: chronological validation experiment (new, optional)
+
+The repository now includes a **separate, reproducible experiment runner** that
+addresses two limitations in the original dissertation prototype:
+
+1. **Chronological validation before testing:** for customers with at least four
+   previous orders (three target examples), earlier examples train the model,
+   the penultimate target is the validation basket, and the final target is
+   reserved for testing. This is a *within-customer temporal evaluation*, not a
+   user-disjoint holdout. Customers without enough history are excluded and
+   counted in the protocol report.
+2. **Train-only candidate vocabulary:** all orders are initially retained
+   without future-dependent frequency filtering; the product-to-index mapping
+   is fitted exclusively on training samples.
+
+The runner trains the existing flat-product LSTM, uses validation Recall@10 to
+choose the repeat weight among `0, .25, .5, 1, 2, 4` (NDCG as a tie-breaker),
+and performs a single held-out test evaluation. It also exports Precision@10,
+NDCG@10 and catalog coverage alongside the previous basket metrics. The old
+`outputs/results.csv` is **not overwritten**.
+
+### Run with your local Instacart data
+
+From the nested `lstm-next-basket-recommendation/` directory, place the
+Instacart archive at `data/instacart.zip`, then run:
+
+```bash
+pip install -r requirements.txt
+python src/run_temporal_experiment.py --zip-path data/instacart.zip --max-users 2000 --epochs 3
+```
+
+Start on a smaller sample to confirm runtime/memory. Set `--max-users 20000`
+when you have enough RAM and CPU time. The new runner saves artifacts under
+`outputs/temporal_v2/`:
+
+- `protocol.json`: model configuration, eligible user counts, and split sizes
+- `loss.csv`: train loss per epoch
+- `validation_grid.csv`: ALL candidate repeat weights on validation only
+- `test_results.csv`: final holdout evaluation with validation-selected weight
+
+**No new full-dataset experiment has been run or claimed in this repository.**
+The original benchmark used a different cohort and filtering protocol, so
+new V2 results are **not** a directly comparable improvement. The new basket-aware
+LSTM prototype still has no end-to-end training or verified test results.
+
+### Why this matters for algorithm interviews
+
+- Product history and next-basket *labels* must use only past data at each
+  sample date; a post-hoc user-level holdout is different from a user-disjoint split.
+- Hyperparameters must be chosen on validation, not because they look best on test.
+- Accuracy alone is inappropriate for multi-item recommendation; compare
+  ranking quality and item coverage, and report repeat/new-item performance.
+- Demonstrating a strong User-wise Popularity baseline is more meaningful
+  than claiming a neural model wins when it does not.
+
 ## Portfolio upgrades (December 2026)
 
 - Added a public benchmark dashboard driven only by the saved `outputs/results.csv` and `training_loss.csv` files. It honestly displays all four methods, the six evaluation metrics and limitations without bundling Instacart raw data or trained weights.
