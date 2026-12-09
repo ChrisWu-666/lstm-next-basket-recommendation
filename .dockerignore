@@ -1,0 +1,9 @@
+**/.git
+**/__pycache__
+**/*.pyc
+**/data/
+**/notebooks/
+**/*.pt
+**/*.pkl
+**/*.zip
+**/outputs/training_loss.png
