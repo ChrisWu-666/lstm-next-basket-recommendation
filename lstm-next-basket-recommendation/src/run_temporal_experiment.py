@@ -24,6 +24,7 @@ from train_eval import (BasketDataset, LSTMBasketRecommender,
                         train_lstm, evaluate_baskets, parse_list)
 from temporal_validation import (chronological_train_val_test,recall_at_k,
                                  precision_at_k,ndcg_at_k,catalog_coverage)
+from basket_aware import BasketAwareLSTM, BasketHistoryDataset, attach_basket_histories
 
 WEIGHTS=(0.0,0.25,0.5,1.0,2.0,4.0)
 
@@ -60,7 +61,7 @@ def evaluate_predictions(name,predictions,targets,known_catalog_size,k):
 
 def run(args):
     torch.manual_seed(args.seed);np.random.seed(args.seed)
-    data=Path(args.data_dir);out=Path(args.output_dir)
+    data=Path(args.data_dir);out=Path(args.output_dir)/args.architecture
     out.mkdir(parents=True,exist_ok=True)
     unzip_dataset(Path(args.zip_path),data)
     orders,order_products=load_instacart(data)
@@ -70,16 +71,22 @@ def run(args):
     baskets=build_user_baskets(orders,order_products,
                                max_users=args.max_users,min_product_frequency=1)
     samples=create_next_basket_samples(baskets,max_input_length=MAX_INPUT_LENGTH)
+    if args.architecture=="basket":
+        samples=attach_basket_histories(baskets,samples)
     train,val,test,split_stats=chronological_train_val_test(samples)
     mapping=build_product_mapping(train)
     num_products=len(mapping)+1
     if num_products<=10:
         raise ValueError("Training vocabulary too small for Top-10 recommendation")
-    train_loader=DataLoader(BasketDataset(train,mapping),batch_size=args.batch_size,shuffle=True)
-    val_loader=DataLoader(BasketDataset(val,mapping),batch_size=args.batch_size,shuffle=False)
-    test_loader=DataLoader(BasketDataset(test,mapping),batch_size=args.batch_size,shuffle=False)
-
-    model=LSTMBasketRecommender(num_products,args.embedding_dim,args.hidden_dim)
+    if args.architecture=="basket":
+        dataset=lambda frame:BasketHistoryDataset(frame,mapping,args.basket_count,args.basket_width)
+        model=BasketAwareLSTM(num_products,args.embedding_dim,args.hidden_dim)
+    else:
+        dataset=lambda frame:BasketDataset(frame,mapping)
+        model=LSTMBasketRecommender(num_products,args.embedding_dim,args.hidden_dim)
+    train_loader=DataLoader(dataset(train),batch_size=args.batch_size,shuffle=True)
+    val_loader=DataLoader(dataset(val),batch_size=args.batch_size,shuffle=False)
+    test_loader=DataLoader(dataset(test),batch_size=args.batch_size,shuffle=False)
     pos_weights=calculate_positive_weights(train,mapping)
     losses=train_lstm(model,train_loader,torch.device("cpu"),pos_weights,
                       epochs=args.epochs,learning_rate=args.learning_rate)
@@ -112,7 +119,10 @@ def run(args):
     scored=pd.DataFrame([evaluate_predictions(name,p,test_targets,num_products-1,args.top_k)
                          for name,p in methods])
     scored.to_csv(out/"test_results.csv",index=False)
-    run_details={"protocol":"per-user penultimate validation, final test",
+    run_details={"architecture":args.architecture,
+                 "basket_count":args.basket_count if args.architecture=="basket" else None,
+                 "basket_width":args.basket_width if args.architecture=="basket" else None,
+                 "protocol":"per-user penultimate validation, final test",
                  "dataset":"Instacart 2017 (provided locally)",
                  "vocabulary":"training examples only",
                  "max_users":args.max_users,"epochs":args.epochs,
@@ -128,6 +138,9 @@ def run(args):
 def cli():
     p=argparse.ArgumentParser()
     p.add_argument("--zip-path",default="data/instacart.zip")
+    p.add_argument("--architecture",choices=["flat","basket"],default="flat")
+    p.add_argument("--basket-count",type=int,default=10)
+    p.add_argument("--basket-width",type=int,default=30)
     p.add_argument("--data-dir",default="data")
     p.add_argument("--output-dir",default="outputs/temporal_v2")
     p.add_argument("--max-users",type=int,default=2000)
@@ -139,7 +152,8 @@ def cli():
     p.add_argument("--top-k",type=int,default=10)
     p.add_argument("--seed",type=int,default=42)
     a=p.parse_args()
-    if a.max_users<=0 or a.epochs<=0 or a.batch_size<=0 or a.top_k!=10:
+    if (a.max_users<=0 or a.epochs<=0 or a.batch_size<=0 or a.top_k!=10
+        or a.basket_count<=0 or a.basket_width<=0):
         p.error("max-users, epochs, batch-size must be positive; only Top-10 is supported")
     return a
 
