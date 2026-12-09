@@ -177,6 +177,14 @@ def run(args):
     scored=pd.DataFrame([evaluate_predictions(name,p,test_targets,num_products-1,args.top_k)
                          for name,p in methods])
     scored.to_csv(out/"test_results.csv",index=False)
+    # Evaluation in this implementation is conditional on products being in the
+    # training vocabulary. Report the fraction that is unscoreable so apparent
+    # gains cannot be mistaken for full-catalog recommendation coverage.
+    raw_test_items=[int(p) for basket in test["target_basket"] for p in parse_list(basket)]
+    unseen_test_items=sum(p not in mapping for p in raw_test_items)
+    unseen_test_fraction=(unseen_test_items/len(raw_test_items)
+                          if raw_test_items else 0.0)
+    scored["Unseen_Test_Item_Rate"] = unseen_test_fraction
     run_details={"architecture":args.architecture,
                  "basket_count":args.basket_count if args.architecture=="basket" else None,
                  "basket_width":args.basket_width if args.architecture=="basket" else None,
@@ -187,6 +195,9 @@ def run(args):
                  "selected_repeat_weight":selected,"selected_epoch":selected_epoch,
                  "patience":args.patience,"top_k":args.top_k,
                  "train_only_product_vocabulary":num_products-1,
+                 "test_target_items":len(raw_test_items),
+                 "unseen_test_target_items":unseen_test_items,
+                 "unseen_test_target_fraction":unseen_test_fraction,
                  "split":split_stats,
                  "note":"New experiment; NOT comparable to published results.csv without matching cohort, vocabulary and preprocessing."}
     (out/"protocol.json").write_text(json.dumps(run_details,indent=2),encoding="utf-8")
