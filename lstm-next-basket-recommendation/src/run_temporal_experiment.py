@@ -9,11 +9,13 @@ Example:
 from __future__ import annotations
 import argparse
 import json
+import copy
 from pathlib import Path
 import numpy as np
 import pandas as pd
 import torch
 from torch.utils.data import DataLoader
+from torch import nn
 from preprocess import (load_instacart, unzip_dataset, build_user_baskets,
                         create_next_basket_samples, MAX_INPUT_LENGTH)
 from train_eval import (BasketDataset, LSTMBasketRecommender,
@@ -21,12 +23,69 @@ from train_eval import (BasketDataset, LSTMBasketRecommender,
                         global_popularity_recommendations,
                         user_wise_popularity_recommendations,
                         build_repeat_scores_from_histories, calculate_positive_weights,
-                        train_lstm, evaluate_baskets, parse_list)
+                        evaluate_baskets, parse_list)
 from temporal_validation import (chronological_train_val_test,recall_at_k,
                                  precision_at_k,ndcg_at_k,catalog_coverage)
 from basket_aware import BasketAwareLSTM, BasketHistoryDataset, attach_basket_histories
 
 WEIGHTS=(0.0,0.25,0.5,1.0,2.0,4.0)
+
+def fit_with_validation(model, train_loader, val_loader, val, mapping, pos_weights,
+                        *, epochs, learning_rate, patience, weights, top_k, device):
+    """Train with validation-only checkpoint and repeat-weight selection."""
+    if epochs < 1 or patience < 1:
+        raise ValueError("epochs and patience must be positive")
+    optimizer = torch.optim.Adam(model.parameters(), lr=learning_rate)
+    criterion = nn.BCEWithLogitsLoss(pos_weight=pos_weights.to(device))
+    actual = build_evaluation_targets(val, mapping)
+    best_state = None
+    best_key = (-1., -1.)
+    best_weight = 0.
+    best_epoch = 0
+    stale = 0
+    history = []
+    for epoch in range(1, epochs + 1):
+        model.train()
+        losses = []
+        for sequences, target_baskets in train_loader:
+            sequences = sequences.to(device)
+            target_baskets = target_baskets.to(device)
+            optimizer.zero_grad()
+            score = model(sequences)
+            loss = criterion(score, target_baskets)
+            if not torch.isfinite(loss):
+                raise ValueError("Non-finite loss")
+            loss.backward()
+            nn.utils.clip_grad_norm_(model.parameters(), 5.0)
+            optimizer.step()
+            losses.append(loss.item())
+        if not losses:
+            raise ValueError("No training batches")
+        predictions = predict_weight_grid(model, val, mapping, val_loader, weights, top_k)
+        rows = []
+        for weight, predicted in predictions.items():
+            m = evaluate_predictions("validation", predicted, actual, len(mapping), top_k)
+            rows.append({"weight": weight, **m})
+        best_row = sorted(rows, key=lambda row: (
+            -row["Basket_Recall@10"], -row["Basket_NDCG@10"], row["weight"]))[0]
+        current = (best_row["Basket_Recall@10"], best_row["Basket_NDCG@10"])
+        history.append({"epoch": epoch, "train_loss": sum(losses)/len(losses),
+                        "validation_recall": current[0],
+                        "validation_ndcg": current[1],
+                        "chosen_weight": best_row["weight"]})
+        if current > best_key:
+            best_key = current
+            best_state = copy.deepcopy(model.state_dict())
+            best_epoch = epoch
+            best_weight = float(best_row["weight"])
+            stale = 0
+        else:
+            stale += 1
+            if stale >= patience:
+                break
+    model.load_state_dict(best_state)
+    return model, best_epoch, best_weight, pd.DataFrame(history)
+
 
 
 def predict_weight_grid(model, samples, mapping, loader, weights, top_k=10):
@@ -88,22 +147,21 @@ def run(args):
     val_loader=DataLoader(dataset(val),batch_size=args.batch_size,shuffle=False)
     test_loader=DataLoader(dataset(test),batch_size=args.batch_size,shuffle=False)
     pos_weights=calculate_positive_weights(train,mapping)
-    losses=train_lstm(model,train_loader,torch.device("cpu"),pos_weights,
-                      epochs=args.epochs,learning_rate=args.learning_rate)
-    pd.DataFrame({"epoch":range(1,len(losses)+1),"train_loss":losses}).to_csv(out/"loss.csv",index=False)
+    model,selected_epoch,selected,loss_log=fit_with_validation(
+        model,train_loader,val_loader,val,mapping,pos_weights,
+        epochs=args.epochs,learning_rate=args.learning_rate,
+        patience=args.patience,weights=WEIGHTS,top_k=args.top_k,
+        device=torch.device("cpu"))
+    loss_log.to_csv(out/"loss.csv",index=False)
 
+    # Grid statistics come from the best validation-selected checkpoint.
     val_targets=build_evaluation_targets(val,mapping)
-    val_preds=predict_weight_grid(model,val,mapping,val_loader,WEIGHTS)
-    rows=[]
-    for weight,pred in val_preds.items():
-        rows.append(evaluate_predictions(f"LSTM + repeat weight={weight:g}",pred,
-                                         val_targets,num_products-1,args.top_k)|
-                    {"weight":weight})
-    validation=pd.DataFrame(rows)
+    val_preds=predict_weight_grid(model,val,mapping,val_loader,WEIGHTS,args.top_k)
+    validation=pd.DataFrame([
+        evaluate_predictions(f"LSTM + repeat weight={weight:g}",pred,
+                             val_targets,num_products-1,args.top_k)|
+        {"weight":weight} for weight,pred in val_preds.items()])
     validation.to_csv(out/"validation_grid.csv",index=False)
-    # Deterministic optimization. Never look at test results when selecting weight.
-    selected=float(validation.sort_values(["Basket_Recall@10","Basket_NDCG@10","weight"],
-                                           ascending=[False,False,True]).iloc[0]["weight"])
 
     # Test evaluated once using the validation-selected weight.
     test_targets=build_evaluation_targets(test,mapping)
@@ -126,7 +184,8 @@ def run(args):
                  "dataset":"Instacart 2017 (provided locally)",
                  "vocabulary":"training examples only",
                  "max_users":args.max_users,"epochs":args.epochs,
-                 "selected_repeat_weight":selected,"top_k":args.top_k,
+                 "selected_repeat_weight":selected,"selected_epoch":selected_epoch,
+                 "patience":args.patience,"top_k":args.top_k,
                  "train_only_product_vocabulary":num_products-1,
                  "split":split_stats,
                  "note":"New experiment; NOT comparable to published results.csv without matching cohort, vocabulary and preprocessing."}
@@ -144,7 +203,8 @@ def cli():
     p.add_argument("--data-dir",default="data")
     p.add_argument("--output-dir",default="outputs/temporal_v2")
     p.add_argument("--max-users",type=int,default=2000)
-    p.add_argument("--epochs",type=int,default=3)
+    p.add_argument("--epochs",type=int,default=8)
+    p.add_argument("--patience",type=int,default=3)
     p.add_argument("--batch-size",type=int,default=64)
     p.add_argument("--embedding-dim",type=int,default=64)
     p.add_argument("--hidden-dim",type=int,default=128)
@@ -152,7 +212,7 @@ def cli():
     p.add_argument("--top-k",type=int,default=10)
     p.add_argument("--seed",type=int,default=42)
     a=p.parse_args()
-    if (a.max_users<=0 or a.epochs<=0 or a.batch_size<=0 or a.top_k!=10
+    if (a.max_users<=0 or a.epochs<=0 or a.patience<=0 or a.batch_size<=0 or a.top_k!=10
         or a.basket_count<=0 or a.basket_width<=0):
         p.error("max-users, epochs, batch-size must be positive; only Top-10 is supported")
     return a
