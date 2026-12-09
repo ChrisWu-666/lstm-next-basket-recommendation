@@ -68,3 +68,48 @@ def multi_hot_targets(
         if known:
             targets[i,list(known)]=1.0
     return targets
+
+
+def attach_basket_histories(baskets, samples):
+    """Join each next-basket sample to STRICTLY preceding complete order baskets.
+
+    The original flattened input_sequence is retained for a matched baseline.
+    """
+    import pandas as pd
+    required={"user_id","sample_order","target_basket"}
+    if not required.issubset(samples.columns):
+        raise ValueError("Missing required next-basket sample columns")
+    histories={}
+    for user,orders in baskets.groupby("user_id",sort=False):
+        past=[]
+        for order_index,basket in enumerate(orders.sort_values("order_number")["basket"]):
+            if order_index>0:
+                histories[(int(user),order_index)]=[list(row) for row in past]
+            past.append(list(basket))
+    result=samples.copy()
+    pairs=list(zip(result.user_id.astype(int),result.sample_order.astype(int)))
+    if any(key not in histories for key in pairs):
+        raise ValueError("Could not reconstruct a history for every sample")
+    result["history_baskets"]=[histories[key] for key in pairs]
+    return result
+
+
+class BasketHistoryDataset:
+    """Same multi-label targets as BasketDataset; 3D basket-history input."""
+    def __init__(self,samples,mapping,basket_count=10,basket_width=30):
+        import ast
+        from train_eval import BasketDataset
+        from torch.utils.data import Dataset
+        self.base=BasketDataset(samples,mapping)
+        histories=[]
+        for raw in samples["history_baskets"]:
+            baskets=raw if isinstance(raw,list) else ast.literal_eval(str(raw))
+            histories.append([[mapping.get(int(p),0) for p in basket] for basket in baskets])
+        self.inputs=pad_basket_histories(histories,basket_count,basket_width)
+
+    def __len__(self):
+        return len(self.base)
+
+    def __getitem__(self,index):
+        _,target=self.base[index]
+        return self.inputs[index],target
