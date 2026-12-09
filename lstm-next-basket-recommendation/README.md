@@ -162,12 +162,23 @@ Instacart archive at `data/instacart.zip`, then run:
 
 ```bash
 pip install -r requirements.txt
-python src/run_temporal_experiment.py --zip-path data/instacart.zip --max-users 2000 --epochs 3
+# Baseline: flattened recent product history
+python src/run_temporal_experiment.py --architecture flat --zip-path data/instacart.zip --max-users 2000 --epochs 3
+
+# Alternative: preserve basket boundaries and mean-pool product embeddings per basket
+python src/run_temporal_experiment.py --architecture basket --basket-count 10 --basket-width 30 --zip-path data/instacart.zip --max-users 2000 --epochs 3
 ```
+
+For a fair comparison, use identical `--max-users`, `--epochs`, `--seed`,
+`--embedding-dim` and `--hidden-dim` settings. Both architectures use the
+same per-user temporal split and training-only product mapping. The basket
+model's input retains up to 10 prior baskets and 30 products per basket,
+while the flat model retains the most recent 20 products; these different
+information windows are *not* a perfectly matched-input ablation.
 
 Start on a smaller sample to confirm runtime/memory. Set `--max-users 20000`
 when you have enough RAM and CPU time. The new runner saves artifacts under
-`outputs/temporal_v2/`:
+`outputs/temporal_v2/flat/` or `outputs/temporal_v2/basket/`:
 
 - `protocol.json`: model configuration, eligible user counts, and split sizes
 - `loss.csv`: train loss per epoch
@@ -176,8 +187,8 @@ when you have enough RAM and CPU time. The new runner saves artifacts under
 
 **No new full-dataset experiment has been run or claimed in this repository.**
 The original benchmark used a different cohort and filtering protocol, so
-new V2 results are **not** a directly comparable improvement. The new basket-aware
-LSTM prototype still has no end-to-end training or verified test results.
+new V2 results are **not** a directly comparable improvement. The basket-aware LSTM now has an executable end-to-end training/evaluation
+runner, but it still has **no recorded real-data result** in the repository.
 
 ### Why this matters for algorithm interviews
 
