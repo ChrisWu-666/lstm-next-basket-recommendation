@@ -185,6 +185,11 @@ when you have enough RAM and CPU time. The new runner saves artifacts under
 - `validation_grid.csv`: ALL candidate repeat weights on validation only
 - `test_results.csv`: final holdout evaluation with validation-selected weight
 
+The test report also includes `Unseen_Test_Item_Rate`: the proportion of true
+holdout product occurrences missing from the training vocabulary. Current
+ranking metrics exclude those unrepresentable items; interpret Recall@10
+alongside the unseen rate, not as full-catalog recall.
+
 **No new full-dataset experiment has been run or claimed in this repository.**
 The original benchmark used a different cohort and filtering protocol, so
 new V2 results are **not** a directly comparable improvement. The basket-aware LSTM now has an executable end-to-end training/evaluation
