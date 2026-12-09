@@ -149,9 +149,9 @@ addresses two limitations in the original dissertation prototype:
    without future-dependent frequency filtering; the product-to-index mapping
    is fitted exclusively on training samples.
 
-The runner trains the existing flat-product LSTM, uses validation Recall@10 to
+The runner now uses per-epoch validation Recall@10 and NDCG@10 to select the best saved checkpoint (early stopping, patience 3 by default), applies gradient clipping to stabilize the recurrent model, and uses validation Recall@10 to select the repeat weight. Specifically, the original description was: the runner trains the existing flat-product LSTM, uses validation Recall@10 to
 choose the repeat weight among `0, .25, .5, 1, 2, 4` (NDCG as a tie-breaker),
-and performs a single held-out test evaluation. It also exports Precision@10,
+and performs a single held-out test evaluation. Each model's chosen epoch and weight are recorded in protocol.json. It also exports Precision@10,
 NDCG@10 and catalog coverage alongside the previous basket metrics. The old
 `outputs/results.csv` is **not overwritten**.
 
@@ -163,10 +163,10 @@ Instacart archive at `data/instacart.zip`, then run:
 ```bash
 pip install -r requirements.txt
 # Baseline: flattened recent product history
-python src/run_temporal_experiment.py --architecture flat --zip-path data/instacart.zip --max-users 2000 --epochs 3
+python src/run_temporal_experiment.py --architecture flat --zip-path data/instacart.zip --max-users 2000 --epochs 8 --patience 3
 
 # Alternative: preserve basket boundaries and mean-pool product embeddings per basket
-python src/run_temporal_experiment.py --architecture basket --basket-count 10 --basket-width 30 --zip-path data/instacart.zip --max-users 2000 --epochs 3
+python src/run_temporal_experiment.py --architecture basket --basket-count 10 --basket-width 30 --zip-path data/instacart.zip --max-users 2000 --epochs 8 --patience 3
 ```
 
 For a fair comparison, use identical `--max-users`, `--epochs`, `--seed`,
@@ -181,7 +181,7 @@ when you have enough RAM and CPU time. The new runner saves artifacts under
 `outputs/temporal_v2/flat/` or `outputs/temporal_v2/basket/`:
 
 - `protocol.json`: model configuration, eligible user counts, and split sizes
-- `loss.csv`: train loss per epoch
+- `loss.csv`: train loss per epoch plus validation Recall@10, NDCG@10 and selected weight
 - `validation_grid.csv`: ALL candidate repeat weights on validation only
 - `test_results.csv`: final holdout evaluation with validation-selected weight
 
