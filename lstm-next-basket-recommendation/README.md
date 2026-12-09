@@ -134,6 +134,29 @@ Product names are loaded from `data/products.csv` for display only and are not u
 
 Large generated files, including the trained model and product mappings, are not included in this repository. They can be recreated by running the preprocessing and training steps above.
 
+## Portfolio upgrades (December 2026)
+
+- Added a public benchmark dashboard driven only by the saved `outputs/results.csv` and `training_loss.csv` files. It honestly displays all four methods, the six evaluation metrics and limitations without bundling Instacart raw data or trained weights.
+- Added `src/experiment_report.py` (metric visualizations and training diagnostics), `src/benchmark_app.py` (lightweight public Streamlit entry point), and improved `src/app.py` (benchmark tab and local per-user inference tab).
+- Added `src/basket_aware.py` as an **untrained prototype** that preserves basket boundaries using pooled product embeddings followed by a basket-wise LSTM; no numerical result is claimed for that model.
+- Added synthetic unit tests under `tests/` and a GitHub Actions workflow. CI results must be checked separately.
+- Added root `Dockerfile` and `render.yaml` for a public *benchmark-only* site with no model weights. The `src/app.py` **live recommendation tab still needs** the local Instacart data and trained artifacts.
+
+### Run the public benchmark locally
+
+From the **nested project directory** `lstm-next-basket-recommendation/`:
+
+```bash
+python -m pip install pandas streamlit
+streamlit run src/benchmark_app.py
+```
+
+### Algorithmic limitations and next experiments
+
+The raw LSTM uses the latest 20 **products**, flattening basket boundaries, while User-wise Popularity counts **full user history**. This is not a fully matched-history comparison. Also, the last sample of each user is tested, while their earlier history samples can appear in training (not a user-disjoint split). The product-frequency filter is computed before the split, which should be refactored to avoid future-information dependence. The loss decreases over three epochs, but this is not evidence of test-set improvement or convergence.
+
+Recommended next experiments: (1) build validation baskets per user before test, (2) tune repeat weights/epochs on validation instead of test, (3) preserve basket order and compare matched history lengths, (4) compare cold-start and repeat/new-item metrics, and (5) only report a proposed method's gains after rerunning the full pipeline on the same data.
+
 ## Experimental Results
 
 The final evaluation used 19,992 test baskets.
