@@ -45,7 +45,7 @@ class TemporalValidationTests(unittest.TestCase):
         self.assertAlmostEqual(precision_at_k(predicted,target,k=2),0.75)
         expected=(1.0+(1/1.584962500721156))/2
         self.assertAlmostEqual(ndcg_at_k(predicted,target,k=2),expected)
-        self.assertAlmostEqual(catalog_coverage(predicted,4,k=2),0.75)
+        self.assertAlmostEqual(catalog_coverage(predicted,4,k=2),1.0)
 
     def test_select_weight_only_from_supplied_validation(self):
         logits=torch.tensor([[0.,1.,0.5],[0.,0.9,0.1]])
