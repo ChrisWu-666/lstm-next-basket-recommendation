@@ -1,7 +1,7 @@
 FROM python:3.11-slim
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1
 WORKDIR /app
-RUN pip install --no-cache-dir pandas>=2.0,<3 streamlit>=1.32,<2
+RUN pip install --no-cache-dir 'pandas>=2.0,<3' 'streamlit>=1.32,<2'
 COPY lstm-next-basket-recommendation/src/experiment_report.py src/experiment_report.py
 COPY lstm-next-basket-recommendation/src/benchmark_app.py src/benchmark_app.py
 COPY lstm-next-basket-recommendation/outputs/results.csv outputs/results.csv
