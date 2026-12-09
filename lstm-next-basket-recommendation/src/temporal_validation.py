@@ -38,7 +38,8 @@ def chronological_train_val_test(samples: pd.DataFrame):
            "users_retained":int(retained.user_id.nunique()),
            "excluded_users":int(samples.user_id.nunique()-retained.user_id.nunique()),
            "train_samples":len(train),"validation_samples":len(val),"test_samples":len(test)}
-    columns=sorted(required)
+    # Preserve optional representation columns (e.g. history_baskets) without changing split logic.
+    columns=list(samples.columns)
     return (train[columns].reset_index(drop=True),
             val[columns].reset_index(drop=True),
             test[columns].reset_index(drop=True),stats)
