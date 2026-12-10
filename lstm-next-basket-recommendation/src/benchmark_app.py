@@ -41,6 +41,21 @@ with phase4:
     st.dataframe(ci.style.format({"recall_difference_pp":"{:+.2f}","ci_low_pp":"{:+.2f}","ci_high_pp":"{:+.2f}"}),
                  hide_index=True,use_container_width=True)
     st.info("The learned second stage is scikit-learn HistGradientBoostingClassifier, NOT an LSTM; trained on 1,200 training examples with 15 historical/global features. Three seeds: Recall@10 31.07%, 30.83%, 30.98%.")
+    st.subheader("Where does the improvement come from?")
+    st.caption("Exploratory analysis of the same held-out 1,200 users; groups are not a new validation cohort.")
+    try:
+        groups=pd.read_csv(root/"phase6_segment_ci.csv")
+        st.dataframe(groups.style.format({
+            "window_popularity_recall":"{:.2%}",
+            "two_stage_recall":"{:.2%}",
+            "gain_pp":"{:+.2f}",
+            "bootstrap_ci_low_pp":"{:+.2f}",
+            "bootstrap_ci_high_pp":"{:+.2f}",
+        }),hide_index=True,use_container_width=True)
+        st.caption("Gain and paired 95% bootstrap interval are percentage points. "
+                   "Low-repeat and small-basket intervals span zero; 47 baskets have no known targets.")
+    except (OSError,ValueError) as err:
+        st.warning(f"Segment analysis unavailable: {err}")
     with st.expander("Evaluation scope and limitations"):
         st.markdown("""
         - Held-out **full-basket** Recall@10 counts products missing from the train vocabulary as misses.
