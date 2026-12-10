@@ -8,6 +8,7 @@ COPY lstm-next-basket-recommendation/outputs/results.csv outputs/results.csv
 COPY lstm-next-basket-recommendation/outputs/training_loss.csv outputs/training_loss.csv
 COPY lstm-next-basket-recommendation/outputs/phase4_test_metrics.csv outputs/phase4_test_metrics.csv
 COPY lstm-next-basket-recommendation/outputs/phase4_paired_ci.csv outputs/phase4_paired_ci.csv
+COPY lstm-next-basket-recommendation/outputs/phase6_segment_ci.csv outputs/phase6_segment_ci.csv
 RUN useradd -m analyst
 USER analyst
 EXPOSE 10000
