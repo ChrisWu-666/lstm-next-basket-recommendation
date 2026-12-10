@@ -1,5 +1,8 @@
 # LSTM Next-Basket Recommendation System
 
+> **New Phase 4 (10 Dec 2026):** [Two-stage candidate retrieval + learned reranking study](reports/2026-12-10-two-stage-real-data-pilot.md). On the same 1,200-user offline cohort used for the matched-history pilot, a non-neural gradient-boosted reranker achieved **31.07%** FullBasket Recall@10 versus **29.68%** for matched-window popularity (+1.39 pp; paired bootstrap 95% interval +0.86 to +1.93 pp). Two further seeds achieved 30.83% and 30.98%. **The reranker is scikit-learn HGB, not LSTM.** Training scripts and full per-user outputs were delivered separately in a reproducible ZIP; the public Streamlit dashboard displays the committed summary CSVs. The original dissertation benchmark is unchanged.
+
+
 > **New real-data report (10 Dec 2026):** [Matched-history 1,200-user pilot](reports/2026-12-10-matched-history-pilot.md) compares Flat LSTM, Basket-aware LSTM and matched-window popularity on the user's original Instacart data. It finds the popularity baseline strongest; the separate pilot scripts/results archive is delivered in the project conversation. The older dissertation results below remain unchanged.\n\n
 This MSc dissertation project predicts a customer's next Instacart basket from that customer's previous orders. It compares an LSTM-based recommender and an LSTM with a repeat-purchase signal against simple popularity baselines.
 
