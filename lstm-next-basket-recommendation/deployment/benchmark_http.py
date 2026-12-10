@@ -1,67 +1,92 @@
-"""Repeatable HTTP latency / throughput probe for the deployed demo API.
+"""Controlled real-HTTP performance benchmark for the public research API.
 
-Usage:
-python benchmark_http.py --base-url http://127.0.0.1:8000 --requests 200 --concurrency 4
-Results describe this client and network path, NOT cloud-wide SLA.
+Defaults to 20 sequential and 20 concurrent requests. No production SLA claim.
 """
-from __future__ import annotations
 import argparse
 import concurrent.futures
 import json
+import math
 import time
-import urllib.request
+from urllib.parse import urlparse
+from urllib.request import Request, urlopen
 
 
-def percentile(values, percentile_value):
+def percentile(values, fraction):
+    if not values:
+        raise ValueError("No latency observations")
     ordered=sorted(values)
-    if not ordered:
-        raise ValueError("no latency samples")
-    position=(len(ordered)-1)*percentile_value/100
-    lower=int(position)
-    upper=min(lower+1,len(ordered)-1)
-    return ordered[lower]+(ordered[upper]-ordered[lower])*(position-lower)
+    return ordered[max(0, math.ceil(fraction*len(ordered))-1)]
 
 
-def run(base_url,requests=200,concurrency=4,warmups=10,timeout=20):
-    if requests<1 or concurrency<1 or warmups<0:
-        raise ValueError("requests and concurrency must be positive, warmups non-negative")
-    url=base_url.rstrip("/")+"/recommend/1"
-    def one():
-        t=time.perf_counter()
-        with urllib.request.urlopen(url,timeout=timeout) as response:
-            payload=json.load(response)
-        if len(payload.get("recommendations",[]))!=10:
-            raise RuntimeError("API response did not contain ten recommendations")
-        return 1000*(time.perf_counter()-t)
-    for _ in range(warmups):
-        one()
-    started=time.perf_counter()
-    with concurrent.futures.ThreadPoolExecutor(max_workers=concurrency) as pool:
-        latencies=list(pool.map(lambda _:one(),range(requests)))
-    seconds=time.perf_counter()-started
+def request_json(url, timeout=30):
+    start=time.perf_counter()
+    with urlopen(Request(url,headers={"User-Agent":"NextBasketResearchBench/1.0"}),
+                 timeout=timeout) as response:
+        if response.status!=200:
+            raise RuntimeError(f"HTTP {response.status}")
+        result=json.load(response)
+    return result, (time.perf_counter()-start)*1000
+
+
+def run_mode(url,n,workers):
+    times=[]
+    errors=0
+    wall=time.perf_counter()
+    with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
+        tasks=[pool.submit(request_json,url) for _ in range(n)]
+        for task in concurrent.futures.as_completed(tasks):
+            try:
+                result,elapsed=task.result()
+                if not result.get("recommendations"):
+                    errors+=1
+                else:
+                    times.append(elapsed)
+            except Exception:
+                errors+=1
+    duration=time.perf_counter()-wall
     return {
-        "url":url,
-        "requests":requests,
-        "concurrency":concurrency,
-        "warmups":warmups,
-        "p50_ms":round(percentile(latencies,50),3),
-        "p95_ms":round(percentile(latencies,95),3),
-        "mean_ms":round(sum(latencies)/len(latencies),3),
-        "wall_rps":round(requests/seconds,3),
-        "note":"Client-observed HTTP timing, not model-only latency, not a guaranteed cloud SLA",
+        "requests":n,"concurrency":workers,"successes":len(times),"failures":errors,
+        "p50_ms":round(percentile(times,.5),2) if times else None,
+        "p95_ms":round(percentile(times,.95),2) if times else None,
+        "p99_ms":round(percentile(times,.99),2) if times else None,
+        "throughput_rps":round(len(times)/duration,2) if duration else None,
+    }
+
+
+def run(base_url,n=20,concurrency=4):
+    parsed=urlparse(base_url)
+    if parsed.scheme!="https" and parsed.hostname not in ("localhost","127.0.0.1"):
+        raise ValueError("Use HTTPS for remote benchmarks")
+    if not 1<=n<=100 or not 1<=concurrency<=4:
+        raise ValueError("Limit to 1-100 requests and 1-4 workers")
+    base=base_url.rstrip("/")
+    health,_=request_json(base+"/health",timeout=60)
+    demo,_=request_json(base+"/demo-users",timeout=60)
+    ids=demo.get("user_ids",[])
+    if not ids:
+        raise RuntimeError("Service has no demo users")
+    url=base+f"/recommend/{ids[0]}"
+    request_json(url,timeout=60)  # exclude warm-up/cold start from the reported results
+    return {
+        "model_version":health.get("model_version"),
+        "url":base,
+        "note":"Client-to-Render HTTP timings with warm-up excluded, not a production SLA.",
+        "serial":run_mode(url,n,1),
+        "concurrent":run_mode(url,n,concurrency),
     }
 
 
 def main():
     parser=argparse.ArgumentParser()
-    parser.add_argument("--base-url",default="http://127.0.0.1:8000")
-    parser.add_argument("--requests",type=int,default=200)
+    parser.add_argument("--base-url",default="https://next-basket-inference-api.onrender.com")
+    parser.add_argument("--requests",type=int,default=20)
     parser.add_argument("--concurrency",type=int,default=4)
-    parser.add_argument("--warmups",type=int,default=10)
+    parser.add_argument("--output",default="cloud_benchmark.json")
     args=parser.parse_args()
-    print(json.dumps(run(args.base_url,args.requests,args.concurrency,args.warmups),
-                     ensure_ascii=False,indent=2))
-
+    report=run(args.base_url,args.requests,args.concurrency)
+    with open(args.output,"w",encoding="utf-8") as f:
+        json.dump(report,f,indent=2)
+    print(json.dumps(report,indent=2))
 
 if __name__=="__main__":
     main()
