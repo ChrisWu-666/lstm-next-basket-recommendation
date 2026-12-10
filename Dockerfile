@@ -6,6 +6,8 @@ COPY lstm-next-basket-recommendation/src/experiment_report.py src/experiment_rep
 COPY lstm-next-basket-recommendation/src/benchmark_app.py src/benchmark_app.py
 COPY lstm-next-basket-recommendation/outputs/results.csv outputs/results.csv
 COPY lstm-next-basket-recommendation/outputs/training_loss.csv outputs/training_loss.csv
+COPY lstm-next-basket-recommendation/outputs/phase4_test_metrics.csv outputs/phase4_test_metrics.csv
+COPY lstm-next-basket-recommendation/outputs/phase4_paired_ci.csv outputs/phase4_paired_ci.csv
 RUN useradd -m analyst
 USER analyst
 EXPOSE 10000
