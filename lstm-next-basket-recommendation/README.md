@@ -1,5 +1,6 @@
 # LSTM Next-Basket Recommendation System
 
+> **New real-data report (10 Dec 2026):** [Matched-history 1,200-user pilot](reports/2026-12-10-matched-history-pilot.md) compares Flat LSTM, Basket-aware LSTM and matched-window popularity on the user's original Instacart data. It finds the popularity baseline strongest; the separate pilot scripts/results archive is delivered in the project conversation. The older dissertation results below remain unchanged.\n\n
 This MSc dissertation project predicts a customer's next Instacart basket from that customer's previous orders. It compares an LSTM-based recommender and an LSTM with a repeat-purchase signal against simple popularity baselines.
 
 Instacart `user_id` is used to construct chronological customer histories and retain traceability in the sample files. It is not passed to the LSTM and there is no user embedding.
