@@ -1,0 +1,4 @@
+comparison,recall_difference_pp,ci_low_pp,ci_high_pp
+Two-stage HGB Reranker - Window-matched Popularity,1.3900688754106945,0.8577703278245431,1.9253083106570061
+Two-stage HGB Reranker - Full-history Popularity,1.2712430239860681,0.5325665003276393,2.0318448848581965
+Two-stage HGB Reranker - Recency-weighted Popularity,0.6069086910814003,0.2294289614288804,1.0098603497395702
