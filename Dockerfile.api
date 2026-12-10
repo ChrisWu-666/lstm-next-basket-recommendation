@@ -1,0 +1,9 @@
+FROM python:3.11-slim
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1
+WORKDIR /app
+RUN pip install --no-cache-dir 'numpy>=1.24,<3' 'fastapi>=0.115,<1' 'uvicorn>=0.30,<1'
+COPY lstm-next-basket-recommendation/deployment/ ./
+RUN useradd -m -u 10001 recommender
+USER recommender
+EXPOSE 10000
+CMD ["sh","-c","exec uvicorn api:api --host 0.0.0.0 --port ${PORT:-10000} --workers 1"]
