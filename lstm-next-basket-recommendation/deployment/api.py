@@ -2,10 +2,15 @@
 from __future__ import annotations
 from fastapi import FastAPI,HTTPException
 from pydantic import BaseModel,Field
+from fastapi.responses import RedirectResponse
 from phase5_engine import NextBasketEngine
 
 api=FastAPI(title='Next-Basket Recommendation API',version='0.1.0',description='Offline research model; 3,000-item training candidate universe, 50 retrieved per request.')
 engine=NextBasketEngine()
+
+@api.get('/',include_in_schema=False)
+def home():
+    return RedirectResponse(url='/docs')
 
 class BasketInput(BaseModel):
     baskets:list[list[int]]=Field(min_length=1,max_length=200)
