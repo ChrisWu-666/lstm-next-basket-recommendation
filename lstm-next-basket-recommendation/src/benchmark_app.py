@@ -1,5 +1,8 @@
 """Public audit-friendly benchmark dashboard; plots are backed by committed CSVs."""
 from pathlib import Path
+import json
+from urllib.request import urlopen, Request
+from urllib.error import URLError, HTTPError
 import pandas as pd
 import streamlit as st
 from experiment_report import render_experiment_report
@@ -7,7 +10,7 @@ from experiment_report import render_experiment_report
 st.set_page_config(page_title="Next-Basket Recommendation Lab",page_icon="🧺",layout="wide")
 st.title("🧺 Next-Basket Recommendation Lab")
 st.caption("Instacart Online Grocery Shopping 2017 · recorded offline benchmarks · no online A/B claim")
-historical, phase4 = st.tabs(["Original MSc LSTM benchmark", "Two-stage reranker · real-data pilot"])
+historical, phase4, live = st.tabs(["Original MSc LSTM benchmark", "Two-stage reranker · real-data pilot", "Live Top-10 recommendations"])
 with historical:
     render_experiment_report()
     st.divider()
@@ -48,4 +51,43 @@ with phase4:
         - Model performance is offline; no online CTR/sales uplift or latency benchmark.
         """)
     st.markdown("[Complete Phase 4 experimental report](https://github.com/ChrisWu-666/lstm-next-basket-recommendation/blob/main/lstm-next-basket-recommendation/reports/2026-12-10-two-stage-real-data-pilot.md)")
+
+with live:
+    st.subheader("Live personalized next-basket inference")
+    st.caption("This tab makes an actual HTTP request to a separate FastAPI service using the Phase 4 fitted gradient-boosted ranking trees. No training labels are provided to inference.")
+    endpoint="https://next-basket-inference-api.onrender.com"
+    mode=st.radio("Choose input",["Anonymous Instacart demo user","Provide previous purchase baskets"],horizontal=True)
+    if mode=="Anonymous Instacart demo user":
+        chosen=st.selectbox("Demo user ID",[1,2,3,4,7,10])
+    else:
+        st.write("Enter a JSON array of prior baskets, oldest first. Use Instacart product IDs.")
+        raw=st.text_area("Historical baskets",'[[196,12427],[196,25133],[196,12427]]',height=100)
+    if st.button("Generate live Top-10 recommendations",type="primary"):
+        try:
+            if mode=="Anonymous Instacart demo user":
+                request=Request(f"{endpoint}/recommend/{chosen}",headers={"Accept":"application/json"})
+            else:
+                baskets=json.loads(raw)
+                if not isinstance(baskets,list):
+                    raise ValueError("Expected a JSON list of baskets")
+                request=Request(f"{endpoint}/recommend",data=json.dumps({"baskets":baskets,"top_k":10}).encode(),
+                                headers={"Content-Type":"application/json"},method="POST")
+            with st.spinner("Calling the live ranking API…"):
+                with urlopen(request,timeout=35) as response:
+                    result=json.load(response)
+            st.success("Recommendation request completed")
+            a,b,d=st.columns(3)
+            a.metric("Model version",result["model_version"])
+            b.metric("Retrieved candidates",result["candidate_count"])
+            d.metric("Model-side latency",f'{result["latency_ms"]:.2f} ms')
+            st.dataframe(pd.DataFrame(result["recommendations"]),hide_index=True,use_container_width=True)
+            st.download_button("Download recommendations",pd.DataFrame(result["recommendations"]).to_csv(index=False),
+                               file_name="next_basket_live_recommendations.csv",mime="text/csv")
+        except (ValueError,TypeError,json.JSONDecodeError) as exc:
+            st.error(f"Invalid historical basket input: {exc}")
+        except (HTTPError,URLError,TimeoutError) as exc:
+            st.warning(f"The separate inference API is unavailable or waking from idle: {exc}")
+    st.caption("The score is the model's raw additive logit, not a purchase probability. Public demonstration only; no real-time Instacart account is connected.")
+    st.markdown("[Open interactive API documentation](https://next-basket-inference-api.onrender.com/docs)")
+
 st.markdown("[Source code and study notes](https://github.com/ChrisWu-666/lstm-next-basket-recommendation)")
