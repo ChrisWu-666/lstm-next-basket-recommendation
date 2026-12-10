@@ -1,0 +1,25 @@
+name: Real HTTP recommendation benchmark
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/cloud-api-benchmark.yml'
+jobs:
+  cloud-probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Warm up and benchmark Render API
+        run: |
+          python lstm-next-basket-recommendation/deployment/benchmark_http.py --requests 12 --concurrency 4 --output cloud_benchmark.json
+      - name: Save raw performance report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cloud-api-benchmark
+          path: cloud_benchmark.json
+          if-no-files-found: ignore
