@@ -8,6 +8,7 @@ import base64, zlib, json, math, time
 from collections import Counter
 from pathlib import Path
 import numpy as np
+from diagnostics import history_diagnostics
 
 DATA_DIR = Path(__file__).resolve().parent / 'assets'
 
@@ -95,6 +96,7 @@ class NextBasketEngine:
                 raise ValueError('product IDs must be positive integers')
         if not isinstance(top_k,int) or not (1<=top_k<=10):
             raise ValueError('top_k must be an integer in [1,10]')
+        observed=history_diagnostics(baskets,self.mapping,self.max_history_baskets,self.basket_width)
         tick=time.perf_counter()
         items,x=self.candidates_features(baskets)
         raw=self.raw_scores(x)
@@ -102,7 +104,7 @@ class NextBasketEngine:
         ms=(time.perf_counter()-tick)*1000
         return {'model_version':self.version,'input_basket_count':len(baskets),
                 'candidate_count':len(items),'latency_ms':round(ms,3),
-                'top_k':top_k,'recommendations':[
+                'top_k':top_k,'input_diagnostics':observed,'recommendations':[
                     {'rank':j+1,'product_id':self.inverse[items[int(i)]],
                      'product_name':self.names.get(self.inverse[items[int(i)]],f'Product {self.inverse[items[int(i)]]}'),
                      'score':round(float(raw[int(i)]),6)} for j,i in enumerate(ids)]}
